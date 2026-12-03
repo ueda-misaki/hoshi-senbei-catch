@@ -8,7 +8,7 @@
   --lavender: #a79bc4;
   isolation: isolate;
 }
-.hud span {
+.score, .time {
   position: absolute;
   top: 3.3333%;
   width: 28.3333%;
@@ -26,7 +26,8 @@
 .time { right: 3.3333%; }
 .reaction {
   position: absolute;
-  top: 17.0833%;
+  top: 24.375%;
+  transform: translateY(-50%);
   left: 5%;
   width: 90%;
   margin: 0;
@@ -48,15 +49,16 @@
 .panel::before { top: 1.5%; left: -1%; transform: rotate(-14deg); }
 .panel::after { bottom: 1.5%; right: -1%; transform: rotate(-13deg); }
 h1 { line-height: 1.18; letter-spacing: .02em; }
-.instructions, .idle, .verdict, .record, .share {
+.instructions, .idle, .verdict, .record, .stats, .share {
   left: 5.5556%;
   width: 88.8889%;
   font-size: 4.5833cqw;
   line-height: 1.35;
 }
 .final-score { top: 5.5556%; width: 100%; font-size: 10cqw; line-height: 1.15; }
-.verdict { top: 20.3704%; }
-.record { top: 37.037%; color: var(--rose); }
+.verdict { top: 20.3704%; line-height: 1.2; }
+.record { top: 32.8704%; color: var(--rose); font-size: 4.1667cqw; }
+.stats { top: 40.7407%; }
 .share {
   top: 46.2963%;
   height: 25.9259%;
@@ -79,3 +81,40 @@ button:disabled { cursor: default; }
 button:focus-visible, .share:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .status { top: 91.6667%; left: 0; width: 100%; font-size: 4.1667cqw; }
 .init-error { position: absolute; bottom: 1%; inset-inline: 0; text-align: center; font-size: 3cqw; }
+
+.play-status {
+  position: absolute;
+  left: 32.0833%;
+  width: 35.8333%;
+  height: 4.1667%;
+  text-align: center;
+  font-size: 3.125cqw;
+  line-height: 4.1667cqw;
+  font-weight: 700;
+  white-space: nowrap;
+  text-shadow: 0 0 3px var(--paper), 0 0 5px var(--paper);
+}
+.combo { top: 3.3333%; }
+.fever { top: 7.7083%; }
+.wind { top: 12.0833%; }
+#wind-arrow {
+  margin-right: .4em;
+  color: var(--lavender);
+  text-shadow: 0 0 1px var(--ink), 0 0 1px var(--ink);
+}
+.wind.blowing #wind-arrow { color: var(--sage); }
+.order {
+  position: absolute;
+  top: 16.25%;
+  left: 5%;
+  width: 90%;
+  height: 5.4167%;
+  background: var(--paper);
+  border-radius: 2% 4%;
+  text-align: center;
+  font-size: 4.375cqw;
+  line-height: 5.4167cqw;
+  white-space: nowrap;
+  font-weight: 700;
+}
+.order.completed { box-shadow: inset 0 0 0 2px var(--sage); }

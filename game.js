@@ -13,6 +13,12 @@
   const results = get('results');
   const scoreLabel = get('score');
   const timeLabel = get('time');
+  const comboLabel = get('combo');
+  const feverLabel = get('fever');
+  const windLabel = get('wind');
+  const windArrow = get('wind-arrow');
+  const windMessage = get('wind-message');
+  const orderLabel = get('order');
   const reactionLabel = get('reaction');
   const share = get('share');
   const copyStatus = get('status');
@@ -24,10 +30,36 @@
   const pageUrl = 'https://ueda-misaki.github.io/hoshi-senbei-catch/';
 
   const crackers = [
-    { asset: 'senbei', size: 40, points: 10, color: '#c68547' },
-    { asset: 'gold', size: 44, points: 40, color: '#d9a441' },
-    { asset: 'burnt', size: 40, points: -20, color: '#4c3731' },
+    { asset: 'senbei', size: 40, points: [8, 10, 14], color: '#c68547' },
+    { asset: 'gold', size: 44, points: [32, 40, 56], color: '#d9a441' },
+    { asset: 'burnt', size: 40, points: [-20, -20, -20], color: '#4c3731' },
   ];
+  const sizes = [
+    { scale: .8, speed: 1.15, tolerance: 40, dots: 1 },
+    { scale: 1, speed: 1, tolerance: 48, dots: 0 },
+    { scale: 1.2, speed: .85, tolerance: 56, dots: 3 },
+  ];
+  const orders = [
+    { line: '黄金、2枚ちょうだい！', goal: 2, bonus: 90, matches: (item, caught) => caught && item.type === 1 },
+    { line: '大きいの、3枚お願い！', goal: 3, bonus: 65, matches: (item, caught) => caught && item.type !== 2 && item.size === 2 },
+    { line: 'ちび星、3枚お願い！', goal: 3, bonus: 75, matches: (item, caught) => caught && item.type !== 2 && item.size === 0 },
+    { line: '星を5枚、続けてね！', goal: 5, bonus: 80, streak: true, matches: (item, caught) => caught && item.type !== 2 },
+    { line: '醤油の星、6枚ね！', goal: 6, bonus: 60, matches: (item, caught) => caught && item.type === 0 },
+    { line: '焦げ、3枚よけて！', goal: 3, bonus: 50, matches: (item, caught) => !caught && item.type === 2 },
+  ];
+  const gusts = [
+    { warning: 6.2, start: 7, end: 8.6, sign: 1 },
+    { warning: 14.2, start: 15, end: 16.6, sign: -1 },
+  ];
+  const spawnSlots = [];
+  for (let time = .25; time <= 22;) {
+    spawnSlots.push({ time, extra: false });
+    const next = time + (.96 - .48 * (time / duration));
+    if (next <= 22) spawnSlots.push({ time: (time + next) / 2, extra: true });
+    time = next;
+  }
+
+  const orderReactions = ['注文ぴったり！', 'お届けできた！'];
   const reactions = [
     ['落とすよ〜、ほんとに落とすよ〜', '次の小ロット、焼けました！'],
     ['おっ、一枚目！', 'ぱりっ。いい入り！'],
@@ -42,7 +74,7 @@
     ['えっ、私の煎餅、全部持ってく気ですか？', '先輩、次の窯は私が見張りますからね！'],
   ];
   const records = ['新記録！ 私、ちゃんと測りましたよ', '更新！ 今の焼き加減、覚えとこ'];
-  const thresholds = [1, 80, 160, 240];
+  const thresholds = [1, 200, 450, 750];
   const rotation = new Map();
   const images = new Map();
 
@@ -136,8 +168,32 @@
       context.fillRect(0, 0, boardSize, boardSize);
     }
     if (!round) return;
+    if (isFever(elapsed)) {
+      context.strokeStyle = '#d9a441';
+      context.lineWidth = 3;
+      context.strokeRect(4, 4, 472, 472);
+      context.fillStyle = '#d9a441';
+      context.font = '20px sans-serif';
+      context.textAlign = 'center';
+      context.textBaseline = 'middle';
+      for (const x of [13, 467]) {
+        for (const y of [13, 467]) context.fillText('★', x, y);
+      }
+    }
     for (const item of round.items) {
-      drawCracker(context, item.kind, item.x, fallY(elapsed, item.spawn), item.kind.size);
+      const kind = crackers[item.type];
+      const size = sizes[item.size];
+      const x = windX(item, elapsed);
+      const y = fallY(elapsed, item);
+      const width = kind.size * size.scale;
+      drawCracker(context, kind, x, y, width);
+      context.fillStyle = '#3a2f2a';
+      const dotX = Math.min(x + width * .27, boardSize - size.dots * 6);
+      for (let dot = 0; dot < size.dots; dot += 1) {
+        context.beginPath();
+        context.arc(dotX + dot * 6, y - width * .37, 2, 0, Math.PI * 2);
+        context.fill();
+      }
     }
     drawCatcher(round.trayX);
   }
@@ -147,31 +203,98 @@
     drawCracker(mascotContext, crackers[0], 72, 72, 144);
   }
 
-  function fallY(time, spawn) {
-    return -22 + 180 * (time - spawn) + 80 * (time ** 3 - spawn ** 3) / duration ** 2;
+  function fallY(time, item) {
+    const spawn = item.spawn;
+    return -22 + sizes[item.size].speed *
+      (180 * (time - spawn) + 80 * (time ** 3 - spawn ** 3) / duration ** 2);
   }
 
-  function crossingTime(spawn) {
-    if (fallY(duration, spawn) < catchY) return Infinity;
-    let before = spawn;
+  function crossingTime(item) {
+    if (fallY(duration, item) < catchY) return Infinity;
+    let before = item.spawn;
     let after = duration;
-    while (after - before > 1e-10) {
+    while (true) {
       const midpoint = (before + after) / 2;
-      if (fallY(midpoint, spawn) < catchY) before = midpoint;
+      if (midpoint === before || midpoint === after) return after;
+      if (fallY(midpoint, item) < catchY) before = midpoint;
       else after = midpoint;
     }
-    return after;
   }
 
-  function spawnUntil(elapsed) {
-    while (round.nextSpawn <= 22 && round.nextSpawn <= elapsed) {
-      const spawn = round.nextSpawn;
-      const roll = Math.random();
-      const kind = crackers[roll < .72 ? 0 : roll < .82 ? 1 : 2];
-      const x = 24 + Math.random() * 432;
-      round.items.push({ spawn, x, kind, crossing: crossingTime(spawn), missed: false });
-      round.nextSpawn += .96 - .48 * (spawn / duration);
+  function windX(item, time) {
+    let x = item.x;
+    for (const { start, end, sign } of gusts) {
+      const seconds = Math.max(0, Math.min(time, end) - Math.max(item.spawn, start));
+      x = Math.max(24, Math.min(456, x + seconds * 70 * round.windDirection * sign));
     }
+    return x;
+  }
+
+  function spawnItem(spawn) {
+    const typeRoll = Math.random();
+    const sizeRoll = Math.random();
+    const item = {
+      spawn,
+      type: typeRoll < .72 ? 0 : typeRoll < .82 ? 1 : 2,
+      size: sizeRoll < .25 ? 0 : sizeRoll < .75 ? 1 : 2,
+      x: 24 + Math.random() * 432,
+      missed: false,
+    };
+    item.crossing = crossingTime(item);
+    round.items.push(item);
+  }
+
+  function multiplier(combo) {
+    return combo >= 7 ? 2 : combo >= 4 ? 1.5 : 1;
+  }
+
+  function isFever(time) {
+    return round.feverStart !== null && time >= round.feverStart && time < round.feverStart + 4;
+  }
+
+  function drawOrder(previous) {
+    const candidates = orders.filter((order) => order !== previous);
+    round.order = candidates[Math.floor(Math.random() * candidates.length)];
+    round.orderProgress = 0;
+  }
+
+  function cross(item, x, notify) {
+    const caught = Math.abs(windX(item, item.crossing) - x) <= sizes[item.size].tolerance;
+    const burnt = item.type === 2;
+    const comboBreak = burnt ? caught : !caught;
+    if (comboBreak) {
+      round.combo = 0;
+      if (round.order.streak) round.orderProgress = 0;
+    }
+
+    if (caught) {
+      const points = crackers[item.type].points[item.size];
+      if (burnt) {
+        round.score += points;
+      } else {
+        round.combo += 1;
+        round.maxCombo = Math.max(round.combo, round.maxCombo);
+        if (round.combo === 7 && round.feverStart === null && item.crossing <= 20) {
+          round.feverStart = item.crossing;
+        }
+        round.score += points * multiplier(round.combo) * (isFever(item.crossing) ? 2 : 1);
+      }
+      if (item.type !== 0 || !round.firstNormal) notify(item.type + 1);
+      if (item.type === 0) round.firstNormal = true;
+    }
+
+    const order = round.order;
+    if (order.matches(item, caught)) {
+      round.orderProgress += 1;
+      if (round.orderProgress === order.goal) {
+        round.score += order.bonus;
+        round.ordersDone += 1;
+        round.orderHighlightUntil = item.crossing + .6;
+        notify(4, order.bonus);
+        drawOrder(order);
+      }
+    }
+    return caught;
   }
 
   function timeAt(timestamp) {
@@ -186,44 +309,82 @@
   }
 
   function advance(elapsed) {
-    spawnUntil(elapsed);
-    let priority = -1;
+    let reaction = null;
+    function notify(priority, bonus) {
+      if (!reaction || priority >= reaction.priority) reaction = { priority, bonus };
+    }
+
     let sampleIndex = 0;
     const samples = round.samples;
 
-    // Earlier spawns are always lower on the board at a given time.
-    round.items = round.items.filter((item) => {
-      if (!item.missed && item.crossing <= elapsed) {
-        while (sampleIndex + 1 < samples.length && samples[sampleIndex + 1].time <= item.crossing) {
+    // Merge scheduled spawns and crossings. Size can reverse crossing order,
+    // so find the earliest pending crossing, keeping spawn order for ties.
+    while (true) {
+      const slot = spawnSlots[round.spawnIndex];
+      const spawnTime = slot?.time ?? Infinity;
+      const windDraw = round.windDirection === 0 ? gusts[0].warning : Infinity;
+      let crossingIndex = -1;
+      let crossing = Infinity;
+      for (const [index, item] of round.items.entries()) {
+        if (!item.missed && item.crossing < crossing) {
+          crossing = item.crossing;
+          crossingIndex = index;
+        }
+      }
+      const time = Math.min(windDraw, crossing, spawnTime);
+      if (time > elapsed) break;
+      if (time === windDraw) {
+        round.windDirection = Math.random() < .5 ? -1 : 1;
+      } else if (time === crossing) {
+        while (sampleIndex + 1 < samples.length && samples[sampleIndex + 1].time <= time) {
           sampleIndex += 1;
         }
-        if (Math.abs(item.x - samples[sampleIndex].x) <= trayRadius) {
-          round.score += item.kind.points;
-          const event = crackers.indexOf(item.kind) + 1;
-          if (event !== 1 || !round.firstNormal) priority = Math.max(priority, event);
-          if (event === 1) round.firstNormal = true;
-          return false;
-        }
-        item.missed = true;
+        const item = round.items[crossingIndex];
+        if (cross(item, samples[sampleIndex].x, notify)) round.items.splice(crossingIndex, 1);
+        else item.missed = true;
+      } else {
+        round.spawnIndex += 1;
+        if (!slot.extra || isFever(time)) spawnItem(time);
       }
-      return fallY(elapsed, item.spawn) < 502;
-    });
+    }
+
+    round.items = round.items.filter((item) => fallY(elapsed, item) < 502);
     while (sampleIndex + 1 < samples.length && samples[sampleIndex + 1].time <= elapsed) {
       sampleIndex += 1;
     }
     round.samples = samples.slice(sampleIndex);
 
-    if (priority >= 0) {
-      reactionLabel.textContent = nextLine(reactions[priority]);
+    if (reaction && (reaction.priority === 4 || !round.reactionIsOrder || elapsed >= round.reactionUntil)) {
+      const { priority, bonus } = reaction;
+      reactionLabel.textContent = priority === 4
+        ? `${nextLine(orderReactions)} +${bonus}点`
+        : nextLine(reactions[priority]);
       round.reactionUntil = elapsed + 1.2;
+      round.reactionIsOrder = priority === 4;
     } else if (elapsed >= round.reactionUntil) {
       reactionLabel.textContent = '';
     }
-    scoreLabel.textContent = scoreText(round.score);
-    timeLabel.textContent = `あと${Math.ceil(duration - elapsed)}秒`;
 
+    updateHud(elapsed);
     if (elapsed >= duration) finish();
     else paint(elapsed);
+  }
+
+  function updateHud(elapsed) {
+    scoreLabel.textContent = scoreText(round.score);
+    timeLabel.textContent = `あと${Math.ceil(duration - elapsed)}秒`;
+    comboLabel.textContent = `${round.combo}連 ×${multiplier(round.combo)}`;
+    feverLabel.textContent = isFever(elapsed)
+      ? `星屑フィーバー あと${Math.ceil(4 - (elapsed - round.feverStart))}秒`
+      : '';
+    const gust = gusts.find(({ warning, end }) => elapsed >= warning && elapsed < end);
+    const blowing = Boolean(gust && elapsed >= gust.start);
+    windLabel.classList.toggle('blowing', blowing);
+    windArrow.textContent = gust ? (round.windDirection * gust.sign < 0 ? '←' : '→') : '';
+    windMessage.textContent = gust ? (blowing ? '風きたっ' : '風くるよ') : '';
+    const { order, orderProgress } = round;
+    orderLabel.textContent = `注文　${order.line}　${orderProgress}/${order.goal}`;
+    orderLabel.classList.toggle('completed', elapsed < round.orderHighlightUntil);
   }
 
   function scoreText(points) {
@@ -235,15 +396,17 @@
     const startedAt = performance.now();
     round = {
       startedAt, pausedAt: document.hidden ? startedAt : null,
-      score: 0, trayX: startX, nextSpawn: .25, items: [], firstNormal: false,
+      score: 0, trayX: startX, spawnIndex: 0, items: [], firstNormal: false,
+      combo: 0, maxCombo: 0, feverStart: null, windDirection: 0,
+      ordersDone: 0, orderHighlightUntil: 0, reactionIsOrder: false,
       samples: [{ time: 0, x: startX }], reactionUntil: 1.2,
     };
     waiting.hidden = true;
     results.hidden = true;
     hud.hidden = false;
     copyStatus.textContent = '';
-    scoreLabel.textContent = scoreText(0);
-    timeLabel.textContent = 'あと24秒';
+    drawOrder();
+    updateHud(0);
     reactionLabel.textContent = nextLine(reactions[0]);
     paint();
     if (round.pausedAt === null) frameId = requestAnimationFrame(tick);
@@ -251,7 +414,7 @@
 
   function finish() {
     releasePointer();
-    const points = round.score;
+    const { score: points, ordersDone, maxCombo } = round;
     round = null;
     hud.hidden = true;
     results.hidden = false;
@@ -260,7 +423,8 @@
     get('verdict').textContent = nextLine(verdicts[band]);
     get('record').textContent = best !== null && points > best ? nextLine(records) : '';
     best = best === null ? points : Math.max(best, points);
-    share.textContent = `星煎餅キャッチで${points}点。超えられる？ #星煎餅キャッチ\n${pageUrl}`;
+    get('stats').textContent = `注文 ${ordersDone}件 ・ 最大 ${maxCombo}連`;
+    share.textContent = `星煎餅キャッチで${points}点・注文${ordersDone}件。超えられる？ #星煎餅キャッチ\n${pageUrl}`;
     paint();
   }
 
