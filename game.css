@@ -1,0 +1,81 @@
+.board {
+  --cream: #f7f0e1;
+  --paper: #fffaf0;
+  --ink: #3a2f2a;
+  --rose: #b03060;
+  --pink: #d98a9e;
+  --sage: #9caf88;
+  --lavender: #a79bc4;
+  isolation: isolate;
+}
+.hud span {
+  position: absolute;
+  top: 3.3333%;
+  width: 28.3333%;
+  height: 10%;
+  display: grid;
+  place-items: center;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px dashed var(--sage);
+  border-radius: 10% 8% 10% 7%;
+  font-size: 4.5833cqw;
+  font-weight: 700;
+}
+.score { left: 3.3333%; }
+.time { right: 3.3333%; }
+.reaction {
+  position: absolute;
+  top: 17.0833%;
+  left: 5%;
+  width: 90%;
+  margin: 0;
+  text-align: center;
+  font-size: 4.1667cqw;
+  font-weight: 700;
+  text-shadow: 0 0 3px var(--paper), 0 0 5px var(--paper);
+}
+.panel { border: 0; outline: 1px dashed var(--pink); outline-offset: -1px; }
+.panel::before, .panel::after {
+  content: "";
+  position: absolute;
+  width: 11%;
+  height: 3%;
+  background: var(--pink);
+  opacity: .65;
+  pointer-events: none;
+}
+.panel::before { top: 1.5%; left: -1%; transform: rotate(-14deg); }
+.panel::after { bottom: 1.5%; right: -1%; transform: rotate(-13deg); }
+h1 { line-height: 1.18; letter-spacing: .02em; }
+.instructions, .idle, .verdict, .record, .share {
+  left: 5.5556%;
+  width: 88.8889%;
+  font-size: 4.5833cqw;
+  line-height: 1.35;
+}
+.final-score { top: 5.5556%; width: 100%; font-size: 10cqw; line-height: 1.15; }
+.verdict { top: 20.3704%; }
+.record { top: 37.037%; color: var(--rose); }
+.share {
+  top: 46.2963%;
+  height: 25.9259%;
+  padding: 1.5cqw;
+  background: var(--cream);
+  border: 1px dashed var(--lavender);
+  border-radius: 2%;
+  text-align: left;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  line-height: 1.1;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.replay, .copy { top: 75.9259%; width: 42.5926%; height: 15.2778%; }
+.replay { left: 5.5556%; }
+.copy { right: 5.5556%; background: var(--cream); color: var(--rose); border: 1px dashed var(--rose); }
+button { cursor: pointer; }
+button:disabled { cursor: default; }
+button:focus-visible, .share:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.status { top: 91.6667%; left: 0; width: 100%; font-size: 4.1667cqw; }
+.init-error { position: absolute; bottom: 1%; inset-inline: 0; text-align: center; font-size: 3cqw; }
