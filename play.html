@@ -47,6 +47,7 @@ button{border:0;border-radius:8% 6% 10% 7%;background:#b03060;color:#fffaf0;font
   </section>
   <section class="panel" id="results" aria-labelledby="final-score" hidden>
     <h2 id="final-score" class="final-score"></h2>
+    <span id="countup" class="countup" hidden></span>
     <p id="verdict" class="verdict"></p>
     <p id="record" class="record"></p>
     <p id="stats" class="stats"></p>
@@ -56,6 +57,7 @@ button{border:0;border-radius:8% 6% 10% 7%;background:#b03060;color:#fffaf0;font
     <p id="status" class="status" role="status"></p>
   </section>
   <small id="init-error" class="init-error" role="status" hidden>お皿の準備に失敗しちゃった。再読み込みしてね。</small>
+  <BUTTON type="button" id="mute" class="mute" aria-label="音のオン・オフ" aria-pressed="false">♪</BUTTON>
 </main>
 <script>
 setTimeout(function () {

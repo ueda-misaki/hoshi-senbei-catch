@@ -22,6 +22,8 @@
   const reactionLabel = get('reaction');
   const share = get('share');
   const copyStatus = get('status');
+  const countup = get('countup');
+  const muteButton = get('mute');
   const boardSize = 480;
   const duration = 24;
   const catchY = 400;
@@ -82,6 +84,44 @@
   let best = null;
   let frameId = 0;
   let pointerId = null;
+  let countupFrame = null;
+  let audioCtx = null;
+  let muted = false;
+
+  function ensureAudio() {
+    if (audioCtx || typeof AudioContext === 'undefined') return;
+    try {
+      audioCtx = new AudioContext();
+      if (audioCtx.state === 'suspended') audioCtx.resume()?.catch(() => {});
+    } catch {}
+  }
+
+  function tone(f0, f1, dur, type, peak, delay = 0) {
+    if (!audioCtx || muted) return;
+    try {
+      const time = audioCtx.currentTime + delay;
+      const oscillator = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      oscillator.type = type;
+      oscillator.frequency.setValueAtTime(f0, time);
+      oscillator.frequency.exponentialRampToValueAtTime(f1, time + dur);
+      gain.gain.setValueAtTime(0, time);
+      gain.gain.linearRampToValueAtTime(peak, time + .01);
+      gain.gain.exponentialRampToValueAtTime(.001, time + dur);
+      oscillator.connect(gain);
+      gain.connect(audioCtx.destination);
+      oscillator.start(time);
+      oscillator.stop(time + dur + .05);
+    } catch {}
+  }
+
+  function prng() {
+    round.prngState = (round.prngState + 0x6d2b79f5) | 0;
+    let t = round.prngState;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
 
   function nextLine(lines) {
     const index = rotation.get(lines) ?? 0;
@@ -101,17 +141,17 @@
 
     ctx.save();
     ctx.translate(x, y);
-    ctx.scale(size / 40, size / 40);
+    const scale = size / 40;
     ctx.beginPath();
     for (let point = 0; point < 10; point += 1) {
       const angle = Math.PI * (point / 5 - .5);
-      const radius = point % 2 === 0 ? 19 : 10;
+      const radius = (point % 2 === 0 ? 19 : 10) * scale;
       ctx.lineTo(Math.cos(angle) * radius, Math.sin(angle) * radius);
     }
     ctx.closePath();
     ctx.fillStyle = kind.color;
     ctx.strokeStyle = '#3a2f2a';
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = 1.5 * scale;
     ctx.lineJoin = 'round';
     ctx.fill();
     ctx.stroke();
@@ -120,46 +160,106 @@
     ctx.fillStyle = burnt ? '#fffaf0' : '#3a2f2a';
     for (const eye of [-4, 4]) {
       ctx.beginPath();
-      ctx.arc(eye, 0, 1, 0, Math.PI * 2);
+      ctx.arc(eye * scale, 0, scale, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.strokeStyle = ctx.fillStyle;
-    ctx.lineWidth = 1;
+    ctx.lineWidth = scale;
     ctx.beginPath();
-    ctx.arc(0, burnt ? 7 : 3, 2.6, burnt ? Math.PI : 0, burnt ? 2 * Math.PI : Math.PI);
+    ctx.arc(0, (burnt ? 7 : 3) * scale, 2.6 * scale, burnt ? Math.PI : 0, burnt ? 2 * Math.PI : Math.PI);
     ctx.stroke();
     if (!burnt) {
       ctx.fillStyle = kind === crackers[1] ? '#fffaf0' : '#3a2f2a';
       for (const [seedX, seedY] of [[0, -10], [-10, -4], [9, -3], [7, 10], [-7, 10]]) {
-        ctx.fillRect(seedX, seedY, 1.5, 2);
+        ctx.fillRect(seedX * scale, seedY * scale, 1.5 * scale, 2 * scale);
       }
     }
     ctx.restore();
   }
 
-  function drawCatcher(x) {
-    if (drawImage(context, 'misaki', x - trayRadius, catchY, 96, 72)) return;
+  function drawCatcher(x, elapsed) {
+    const reacting = round.face && elapsed < round.faceUntil;
+    const fever = isFever(elapsed);
+    const face = reacting ? round.face : fever ? 'face-fever' :
+      elapsed % 3 >= 2.85 ? 'face-blink' : 'misaki';
+    let y = catchY;
+    if (!reacting && !fever) y += Math.sin(elapsed * 2 * Math.PI / 1.8) * 1.5;
+    if (face === 'face-joy' || face === 'face-star') {
+      const joy = face === 'face-joy';
+      const p = 1 - (round.faceUntil - elapsed) / (joy ? .25 : .35);
+      y -= Math.sin(p * Math.PI) * (joy ? 7 : 5);
+    }
+    if (face === 'face-burnt') x += Math.sin(elapsed * 80) * 1.3;
+    if (face === 'face-sad') y += 3;
+    if (fever) y -= Math.abs(Math.sin(elapsed * 2 * Math.PI / .34)) * 2.5;
+    const asset = images.has(face) ? face : 'misaki';
+    if (drawImage(context, asset, x - trayRadius, y, 96, 72)) return;
     context.fillStyle = '#d98a9e';
     context.beginPath();
-    context.ellipse(x, catchY + 57, 22, 15, 0, 0, Math.PI * 2);
+    context.ellipse(x, y + 57, 22, 15, 0, 0, Math.PI * 2);
     context.fill();
     context.fillStyle = '#3a2f2a';
     context.beginPath();
-    context.ellipse(x, catchY + 30, 19, 22, 0, 0, Math.PI * 2);
+    context.ellipse(x, y + 30, 19, 22, 0, 0, Math.PI * 2);
     context.fill();
     context.fillStyle = '#f0c5ab';
     context.beginPath();
-    context.ellipse(x, catchY + 34, 13, 12, 0, 0, Math.PI * 2);
+    context.ellipse(x, y + 34, 13, 12, 0, 0, Math.PI * 2);
     context.fill();
     context.fillStyle = '#9a6747';
     context.beginPath();
-    context.moveTo(x - trayRadius, catchY);
-    context.lineTo(x + trayRadius, catchY);
-    context.quadraticCurveTo(x + 44, catchY + 9, x + 34, catchY + 9);
-    context.lineTo(x - 34, catchY + 9);
-    context.quadraticCurveTo(x - 44, catchY + 9, x - trayRadius, catchY);
+    context.moveTo(x - trayRadius, y);
+    context.lineTo(x + trayRadius, y);
+    context.quadraticCurveTo(x + 44, y + 9, x + 34, y + 9);
+    context.lineTo(x - 34, y + 9);
+    context.quadraticCurveTo(x - 44, y + 9, x - trayRadius, y);
     context.closePath();
     context.fill();
+  }
+
+  function paintEffects(elapsed) {
+    context.save();
+    context.fillStyle = '#d9a441';
+    const goldAge = elapsed - round.goldFlashAt;
+    if (round.goldFlashAt !== null && goldAge >= 0 && goldAge < .35) {
+      context.globalAlpha = (1 - goldAge / .35) * .28;
+      context.fillRect(0, 0, boardSize, 10);
+      context.fillRect(0, boardSize - 10, boardSize, 10);
+      context.fillRect(0, 10, 10, boardSize - 20);
+      context.fillRect(boardSize - 10, 10, 10, boardSize - 20);
+    }
+    const feverAge = elapsed - round.feverFlashAt;
+    if (round.feverFlashAt !== null && feverAge >= 0 && feverAge < .6) {
+      context.globalAlpha = (1 - feverAge / .6) * .30;
+      context.fillRect(0, 0, boardSize, boardSize);
+    }
+    for (const particle of round.particles) {
+      const age = elapsed - particle.born;
+      if (age < 0 || age >= particle.life) continue;
+      const x = particle.x + particle.vx * age;
+      const y = particle.y + particle.vy * age + 90 * age * age;
+      const p = age / particle.life;
+      const r = particle.size * (1 - p * .5);
+      const inner = r * .32;
+      context.globalAlpha = 1 - p;
+      context.fillStyle = particle.color;
+      context.beginPath();
+      if (particle.puff) {
+        context.arc(x, y, r, 0, Math.PI * 2);
+      } else {
+        context.moveTo(x, y - r);
+        context.lineTo(x + inner, y - inner);
+        context.lineTo(x + r, y);
+        context.lineTo(x + inner, y + inner);
+        context.lineTo(x, y + r);
+        context.lineTo(x - inner, y + inner);
+        context.lineTo(x - r, y);
+        context.lineTo(x - inner, y - inner);
+        context.closePath();
+      }
+      context.fill();
+    }
+    context.restore();
   }
 
   function paint(elapsed = 0) {
@@ -195,11 +295,12 @@
         context.fill();
       }
     }
-    drawCatcher(round.trayX);
+    paintEffects(elapsed);
+    drawCatcher(round.trayX, elapsed);
   }
 
   function paintMascot() {
-    mascotContext.clearRect(0, 0, 144, 144);
+    mascot.width = 144;
     drawCracker(mascotContext, crackers[0], 72, 72, 144);
   }
 
@@ -259,7 +360,11 @@
   }
 
   function cross(item, x, notify) {
-    const caught = Math.abs(windX(item, item.crossing) - x) <= sizes[item.size].tolerance;
+    const catchX = windX(item, item.crossing);
+    const previousScore = round.score;
+    const previousMultiplier = multiplier(round.combo);
+    const previousFeverStart = round.feverStart;
+    const caught = Math.abs(catchX - x) <= sizes[item.size].tolerance;
     const burnt = item.type === 2;
     const comboBreak = burnt ? caught : !caught;
     if (comboBreak) {
@@ -294,7 +399,53 @@
         drawOrder(order);
       }
     }
+    if (caught) {
+      showCatch(item, catchX);
+      if (round.score !== previousScore) round.scorePopUntil = item.crossing + .25;
+      if (multiplier(round.combo) > previousMultiplier) round.multGlowUntil = item.crossing + .45;
+      if (round.feverStart !== previousFeverStart) {
+        round.feverFlashAt = round.feverStart;
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(f, f, .12, 'triangle', .13, i * .09));
+      }
+    } else if (!burnt) {
+      round.face = 'face-sad';
+      round.faceUntil = item.crossing + .4;
+    }
     return caught;
+  }
+
+  function showCatch(item, x) {
+    const { type, crossing: born } = item;
+    let count;
+    let colors;
+    if (type === 0) {
+      round.face = 'face-joy';
+      round.faceUntil = born + .25;
+      count = Math.min(8, 4 + Math.floor(round.combo / 2));
+      colors = ['#fff3c4', '#d9a441', '#d98a9e'];
+      tone(620, 990, .09, 'triangle', .16);
+    } else if (type === 1) {
+      round.face = 'face-star';
+      round.faceUntil = born + .35;
+      round.goldFlashAt = born;
+      count = 8;
+      colors = ['#d9a441', '#d9a441', '#fff3c4'];
+      tone(880, 1560, .12, 'sine', .16);
+      tone(1320, 1980, .10, 'sine', .10, .03);
+    } else {
+      round.face = 'face-burnt';
+      round.faceUntil = born + .4;
+      count = 3;
+      colors = ['#4c3731'];
+      tone(160, 90, .14, 'sawtooth', .10);
+    }
+    for (let i = 0; i < count; i += 1) {
+      round.particles.push({
+        x, y: catchY, born, vx: (prng() - .5) * 160, vy: -(40 + prng() * 90),
+        life: .4 + prng() * .15, size: 2 + prng() * 2.5,
+        color: colors[Math.floor(prng() * colors.length)], puff: type === 2,
+      });
+    }
   }
 
   function timeAt(timestamp) {
@@ -349,6 +500,7 @@
     }
 
     round.items = round.items.filter((item) => fallY(elapsed, item) < 502);
+    round.particles = round.particles.filter(({ born, life }) => elapsed - born < life);
     while (sampleIndex + 1 < samples.length && samples[sampleIndex + 1].time <= elapsed) {
       sampleIndex += 1;
     }
@@ -374,7 +526,12 @@
     scoreLabel.textContent = scoreText(round.score);
     timeLabel.textContent = `あと${Math.ceil(duration - elapsed)}秒`;
     comboLabel.textContent = `${round.combo}連 ×${multiplier(round.combo)}`;
-    feverLabel.textContent = isFever(elapsed)
+    const fever = isFever(elapsed);
+    scoreLabel.classList.toggle('pop', elapsed < round.scorePopUntil);
+    comboLabel.classList.toggle('glow', elapsed < round.multGlowUntil);
+    timeLabel.classList.toggle('urgent', duration - elapsed <= 5);
+    timeLabel.classList.toggle('fever-time', fever);
+    feverLabel.textContent = fever
       ? `星屑フィーバー あと${Math.ceil(4 - (elapsed - round.feverStart))}秒`
       : '';
     const gust = gusts.find(({ warning, end }) => elapsed >= warning && elapsed < end);
@@ -393,6 +550,11 @@
 
   function start() {
     if (round) return;
+    try {
+      if (countupFrame !== null) cancelAnimationFrame(countupFrame);
+      if (countup) countup.hidden = true;
+    } catch {}
+    countupFrame = null;
     const startedAt = performance.now();
     round = {
       startedAt, pausedAt: document.hidden ? startedAt : null,
@@ -400,6 +562,8 @@
       combo: 0, maxCombo: 0, feverStart: null, windDirection: 0,
       ordersDone: 0, orderHighlightUntil: 0, reactionIsOrder: false,
       samples: [{ time: 0, x: startX }], reactionUntil: 1.2,
+      face: null, faceUntil: 0, particles: [], prngState: 0x9e3779b9,
+      goldFlashAt: null, feverFlashAt: null, scorePopUntil: 0, multGlowUntil: 0,
     };
     waiting.hidden = true;
     results.hidden = true;
@@ -426,6 +590,30 @@
     get('stats').textContent = `注文 ${ordersDone}件 ・ 最大 ${maxCombo}連`;
     share.textContent = `星煎餅キャッチで${points}点・注文${ordersDone}件。超えられる？ #星煎餅キャッチ\n${pageUrl}`;
     paint();
+    showCountup(points);
+  }
+
+  function showCountup(points) {
+    if (!countup || points <= 0) return;
+    try {
+      const startedAt = performance.now();
+      function step() {
+        countupFrame = null;
+        try {
+          const p = Math.min(1, (performance.now() - startedAt) / 900);
+          countup.textContent = scoreText(Math.floor(points * (1 - (1 - p) ** 3)));
+          if (p < 1) countupFrame = requestAnimationFrame(step);
+          else countup.hidden = true;
+        } catch {
+          countup.hidden = true;
+        }
+      }
+      countup.textContent = scoreText(0);
+      countup.hidden = false;
+      countupFrame = requestAnimationFrame(step);
+    } catch {
+      countup.hidden = true;
+    }
   }
 
   function releasePointer() {
@@ -444,6 +632,7 @@
 
   field.addEventListener('pointerdown', (event) => {
     if (!round || round.pausedAt !== null || pointerId !== null || event.button !== 0) return;
+    ensureAudio();
     field.setPointerCapture(event.pointerId);
     pointerId = event.pointerId;
     moveTray(event);
@@ -514,20 +703,31 @@
   paintMascot();
   field.hidden = false;
   mascot.hidden = false;
-  get('start').addEventListener('click', start);
+  get('start').addEventListener('click', () => {
+    ensureAudio();
+    start();
+  });
+  muteButton?.addEventListener('click', () => {
+    muted = !muted;
+    muteButton.classList.toggle('off', muted);
+    if (typeof muteButton.setAttribute === 'function') {
+      muteButton.setAttribute('aria-pressed', String(muted));
+    }
+  });
   get('start').disabled = false;
   get('init-error').hidden = true;
   setTimeout(() => {
     if (!waiting.hidden) get('idle').textContent = 'お皿、私が持ってますよ〜';
   }, 8000);
 
-  for (const asset of ['paper', 'senbei', 'gold', 'burnt', 'misaki']) {
+  for (const asset of ['paper', 'senbei', 'gold', 'burnt', 'misaki',
+    'face-blink', 'face-joy', 'face-star', 'face-burnt', 'face-sad', 'face-fever']) {
     const image = new Image();
     image.addEventListener('load', () => {
       images.set(asset, image);
       if (!round) paint();
       if (asset === 'senbei') paintMascot();
     });
-    image.src = `assets/${asset}.webp`;
+    image.src = `assets/${asset.replace('face-', 'misaki_')}.webp`;
   }
 })();

@@ -56,8 +56,8 @@ h1 { line-height: 1.18; letter-spacing: .02em; }
   line-height: 1.35;
 }
 .final-score { top: 5.5556%; width: 100%; font-size: 10cqw; line-height: 1.15; }
-.verdict { top: 20.3704%; line-height: 1.2; }
-.record { top: 32.8704%; color: var(--rose); font-size: 4.1667cqw; }
+.verdict { top: 18.7%; line-height: 1.2; }
+.record { top: 35.6%; color: var(--rose); font-size: 4.1667cqw; line-height: 1.1; }
 .stats { top: 40.7407%; }
 .share {
   top: 46.2963%;
@@ -118,3 +118,76 @@ button:focus-visible, .share:focus-visible { outline: 2px solid var(--ink); outl
   font-weight: 700;
 }
 .order.completed { box-shadow: inset 0 0 0 2px var(--sage); }
+
+.score.pop { animation: score-pop .25s ease-out; }
+@keyframes score-pop { 30% { transform: scale(1.18); } }
+.combo.glow {
+  color: #8a6414;
+  text-shadow: 0 0 6px #f3d98b, 0 0 3px var(--paper);
+  transform-origin: center;
+  animation: combo-glow .45s ease-out;
+}
+@keyframes combo-glow { 40% { transform: scale(1.22); } }
+.time.urgent {
+  color: var(--rose);
+  border-color: var(--rose);
+  animation: time-pulse 1s ease-in-out infinite;
+}
+@keyframes time-pulse { 50% { transform: scale(1.10); } }
+.time.fever-time { color: #8a6414; border-color: #d9a441; background: #fdf3d8; }
+.final-score { animation: score-in .5s ease-out; }
+@keyframes score-in {
+  0% { transform: scale(.6); opacity: 0; }
+  60% { transform: scale(1.08); opacity: 1; }
+}
+.verdict {
+  background: var(--paper);
+  border: 1px dashed var(--pink);
+  border-radius: 12px;
+  padding: 1.2cqw 2cqw;
+  animation: bubble-in .45s cubic-bezier(.2,1.4,.4,1);
+}
+.verdict::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 1cqw solid transparent;
+  border-top-color: var(--pink);
+}
+@keyframes bubble-in {
+  from { opacity: 0; transform: translateY(10px) scale(.92); }
+}
+.countup {
+  top: 5.5556%;
+  left: 0;
+  width: 100%;
+  text-align: center;
+  font-size: 10cqw;
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--ink);
+  background: var(--paper);
+  z-index: 2;
+}
+.panel:has(.countup:not([hidden])) .final-score { clip-path: inset(50%); }
+.mute {
+  position: absolute;
+  right: 2%;
+  bottom: 2%;
+  width: 9cqw;
+  height: 9cqw;
+  padding: 0;
+  font-size: 4.5cqw;
+  line-height: 1;
+  color: var(--rose);
+  background: var(--cream);
+  border: 1px dashed var(--rose);
+  border-radius: 50%;
+  z-index: 3;
+}
+.mute.off { opacity: .45; text-decoration: line-through; }
+@media (prefers-reduced-motion: reduce) {
+  .score.pop, .combo.glow, .time.urgent, .final-score, .verdict { animation: none; }
+}
